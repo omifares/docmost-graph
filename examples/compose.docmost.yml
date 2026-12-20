@@ -1,0 +1,38 @@
+# Optional fresh Docmost installation example.
+# Copy into a parent project directory as docker-compose.yml and review versions/variables.
+# For an existing installation, do NOT replace your running Docmost compose.
+services:
+  docmost:
+    image: docmost/docmost:latest
+    depends_on:
+      - db
+      - redis
+    environment:
+      APP_URL: ${APP_URL:?Set APP_URL}
+      APP_SECRET: ${APP_SECRET:?Set APP_SECRET}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "127.0.0.1:${DOCMOST_PORT:-3300}:3000"
+    restart: unless-stopped
+    volumes:
+      - docmost:/app/data/storage
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    restart: unless-stopped
+    volumes:
+      - db_data:/var/lib/postgresql
+  redis:
+    image: redis:8
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+volumes:
+  docmost:
+  db_data:
+  redis_data:

@@ -1,0 +1,33 @@
+name: Tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Python unit and HTTP tests
+        run: |
+          python -m unittest -v test_graph.py
+          python -m unittest discover -s tests -p 'test_*.py' -v
+      - name: JavaScript checks
+        run: |
+          node --check web/app.js
+          node --check docmost-graph-auto.user.js
+          node tests/test-layout.cjs
+          node tests/test-preferences.cjs
+      - name: Validate standalone Compose
+        run: |
+          cp .env.example .env
+          docker compose config -q
+      - name: Container build
+        run: docker build -t docmost-graph:ci .

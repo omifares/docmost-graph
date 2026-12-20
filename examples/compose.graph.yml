@@ -1,0 +1,42 @@
+# Copy this overlay next to your existing docker-compose.yml.
+# Expected project directory: <docmost-project>/docmost-graph (this repo).
+services:
+  docmost:
+    networks:
+      default:
+      graph-private:
+  graph:
+    build:
+      context: ./docmost-graph
+    image: docmost-graph:0.9.0
+    depends_on:
+      - docmost
+    environment:
+      DOCMOST_URL: http://docmost:3000
+      DOCMOST_PUBLIC_URL: ${APP_URL}
+      DOCMOST_EMAIL: ${DOCMOST_GRAPH_EMAIL:?Set DOCMOST_GRAPH_EMAIL}
+      DOCMOST_PASSWORD: ${DOCMOST_GRAPH_PASSWORD:?Set DOCMOST_GRAPH_PASSWORD}
+      DOCMOST_READ_ONLY: "true"
+      GRAPH_AUTH_MODE: ${GRAPH_AUTH_MODE:-basic}
+      GRAPH_USER: ${GRAPH_USER:-graph}
+      GRAPH_PASSWORD: ${GRAPH_PASSWORD:-}
+      GRAPH_ALLOWED_HOSTS: ${GRAPH_ALLOWED_HOSTS:-graph,localhost,127.0.0.1}
+      GRAPH_EMBED_ORIGIN: ${APP_URL}
+      GRAPH_SYNC_INTERVAL: ${GRAPH_SYNC_INTERVAL:-60}
+      GRAPH_FULL_SYNC_INTERVAL: ${GRAPH_FULL_SYNC_INTERVAL:-3600}
+      GRAPH_CORRELATE_CONTENT: ${GRAPH_CORRELATE_CONTENT:-0}
+      GRAPH_MAX_PAGES: ${GRAPH_MAX_PAGES:-500}
+      GRAPH_DATA_DIR: /app/data
+    expose:
+      - "8080"
+    restart: unless-stopped
+    init: true
+    volumes:
+      - graph_data:/app/data
+    networks:
+      graph-private:
+volumes:
+  graph_data:
+networks:
+  graph-private:
+    internal: true
