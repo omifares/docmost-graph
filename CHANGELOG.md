@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.1
+
+- Refactor graph model, preferences, HTTP client and physics into focused frontend modules.
+- Improve source readability and add Ruff and ESLint checks to CI.
+- Preserve existing endpoints, graph behavior, database schema and Docker volume.
+
 ## 0.9.0
 - Shared server-side display preferences in the existing SQLite volume.
 - Separate full/embed profiles, atomic partial updates, validation and reset.

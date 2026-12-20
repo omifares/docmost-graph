@@ -8,7 +8,7 @@ services:
   graph:
     build:
       context: ./docmost-graph
-    image: docmost-graph:0.9.0
+    image: docmost-graph:0.9.1
     depends_on:
       - docmost
     environment:
