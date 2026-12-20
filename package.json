@@ -1,11 +1,14 @@
 {
   "name": "docmost-graph",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "private": true,
   "license": "MIT",
   "scripts": {
-    "test": "node tests/test-layout.cjs && node tests/test-preferences.cjs",
-    "build:engine": "node build-engine.cjs"
+    "test": "node tests/test-layout.cjs && node tests/test-preferences.cjs && node tests/test-modules.cjs",
+    "build:engine": "node build-engine.cjs",
+    "lint": "npx --yes eslint@10.17.0 --no-warn-ignored \"web/*.js\" docmost-graph-auto.user.js build-engine.cjs \"tests/*.cjs\"",
+    "format": "npx --yes prettier@3.6.2 --write web/*.js web/index.html web/style.css docmost-graph-auto.user.js build-engine.cjs tests/*.cjs eslint.config.mjs",
+    "format:check": "npx --yes prettier@3.6.2 --check \"web/*.js\" web/index.html web/style.css docmost-graph-auto.user.js build-engine.cjs \"tests/*.cjs\" eslint.config.mjs"
   },
   "dependencies": {
     "d3-force": "3.0.1",

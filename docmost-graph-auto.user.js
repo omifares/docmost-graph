@@ -20,8 +20,17 @@
 
   if (window.top !== window.self || location.origin !== DOCMOST_ORIGIN) return;
   const graphOrigin = new URL(GRAPH_BASE);
-  if (!['http:', 'https:'].includes(graphOrigin.protocol) || !graphOrigin.pathname.endsWith('/') || graphOrigin.search || graphOrigin.hash || graphOrigin.username || graphOrigin.password) {
-    console.error('Docmost Graph: configure GRAPH_BASE como uma URL HTTP(S) terminada em /, sem query ou fragmento.');
+  if (
+    !['http:', 'https:'].includes(graphOrigin.protocol) ||
+    !graphOrigin.pathname.endsWith('/') ||
+    graphOrigin.search ||
+    graphOrigin.hash ||
+    graphOrigin.username ||
+    graphOrigin.password
+  ) {
+    console.error(
+      'Docmost Graph: configure GRAPH_BASE como uma URL HTTP(S) terminada em /, sem query ou fragmento.',
+    );
     return;
   }
   if (location.protocol === 'https:' && graphOrigin.protocol !== 'https:') {
@@ -36,8 +45,14 @@
     const m = pathname.match(/^\/s\/[^/]+\/p\/([^/]+)\/?$/);
     if (!m) return null;
     let slug;
-    try { slug = decodeURIComponent(m[1]); } catch { return null; }
-    const uuid = slug.match(/(?:^|-)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
+    try {
+      slug = decodeURIComponent(m[1]);
+    } catch {
+      return null;
+    }
+    const uuid = slug.match(
+      /(?:^|-)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i,
+    );
     if (uuid) return uuid[1];
     const id = slug.split('-').pop();
     return /^[A-Za-z0-9_]{1,128}$/.test(id) ? id : null;
@@ -49,12 +64,24 @@
     url.searchParams.set('depth', String(DEPTH));
     return url.href;
   }
-  function prefRead() { try { return localStorage.getItem(PREF) !== '0'; } catch { return true; } }
-  function prefWrite(value) { try { localStorage.setItem(PREF, value ? '1' : '0'); } catch {} }
+  function prefRead() {
+    try {
+      return localStorage.getItem(PREF) !== '0';
+    } catch {
+      return true;
+    }
+  }
+  function prefWrite(value) {
+    try {
+      localStorage.setItem(PREF, value ? '1' : '0');
+    } catch {
+      /* Storage may be blocked; preference is session-only. */
+    }
+  }
 
   const host = document.createElement('div');
   host.id = 'docmost-graph-auto-panel';
-  const shadow = host.attachShadow({mode: 'open'});
+  const shadow = host.attachShadow({ mode: 'open' });
   // Constructed sheet isolates the panel from Docmost's own CSS.
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(`
@@ -79,26 +106,45 @@
   const bar = document.createElement('header');
   bar.className = 'bar';
   const title = document.createElement('span');
-  title.className = 'title'; title.textContent = 'Grafo da página';
+  title.className = 'title';
+  title.textContent = 'Grafo da página';
   const open = document.createElement('a');
-  open.className = 'action'; open.textContent = 'Abrir ↗';
-  open.target = '_blank'; open.rel = 'noopener noreferrer'; open.title = 'Abrir grafo em outra aba (ou autenticar)';
+  open.className = 'action';
+  open.textContent = 'Abrir ↗';
+  open.target = '_blank';
+  open.rel = 'noopener noreferrer';
+  open.title = 'Abrir grafo em outra aba (ou autenticar)';
   const close = document.createElement('button');
-  close.type = 'button'; close.className = 'action'; close.textContent = 'Fechar';
-  bar.append(title, open, close); panel.append(bar);
+  close.type = 'button';
+  close.className = 'action';
+  close.textContent = 'Fechar';
+  bar.append(title, open, close);
+  panel.append(bar);
   const launcher = document.createElement('button');
-  launcher.type = 'button'; launcher.className = 'launcher'; launcher.textContent = 'Grafo da página';
+  launcher.type = 'button';
+  launcher.className = 'launcher';
+  launcher.textContent = 'Grafo da página';
   launcher.setAttribute('aria-label', 'Abrir painel de grafo');
   shadow.append(panel, launcher);
   document.body.append(host);
 
-  let opened = prefRead(), current = null, frame = null;
-  function dropFrame() { if(frame) { frame.remove(); frame = null; } }
+  let opened = prefRead(),
+    current = null,
+    frame = null;
+  function dropFrame() {
+    if (frame) {
+      frame.remove();
+      frame = null;
+    }
+  }
   function render() {
     host.hidden = !current;
     panel.hidden = !opened || !current;
     launcher.hidden = opened || !current;
-    if (!current || !opened) { dropFrame(); return; }
+    if (!current || !opened) {
+      dropFrame();
+      return;
+    }
     const url = embedUrl(current);
     open.href = url;
     if (frame && frame.src === url) return;
@@ -115,8 +161,16 @@
     current = next;
     render();
   }
-  close.addEventListener('click', () => { opened = false; prefWrite(false); render(); });
-  launcher.addEventListener('click', () => { opened = true; prefWrite(true); render(); });
+  close.addEventListener('click', () => {
+    opened = false;
+    prefWrite(false);
+    render();
+  });
+  launcher.addEventListener('click', () => {
+    opened = true;
+    prefWrite(true);
+    render();
+  });
   // SPA navigation uses pushState/replaceState, which don't emit popstate.
   // Cheap URL-only polling avoids monkey-patching Docmost's router;
   // no requests are made unless the page identifier changes.

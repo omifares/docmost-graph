@@ -15,3 +15,4 @@ data
 tests
 examples
 .venv
+.ruff_cache
