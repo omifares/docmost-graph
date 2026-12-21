@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import closing
 
 
@@ -146,6 +146,25 @@ def terms(query):
     ]
 
 
+def diversify(matches, max_per_page):
+    """Prefer distinct pages while preserving relevance order within both passes."""
+    counts = Counter()
+    preferred, deferred = [], []
+    for match in matches:
+        pid = match[0]
+        target = preferred if counts[pid] < max_per_page else deferred
+        target.append(match)
+        counts[pid] += 1
+    return preferred + deferred
+
+
+def exact_pattern(query):
+    """Literal phrase with case-insensitive word/identifier boundaries."""
+    left = r"(?<![\w-])" if query[0].isalnum() or query[0] == "_" else ""
+    right = r"(?![\w-])" if query[-1].isalnum() or query[-1] == "_" else ""
+    return re.compile(left + re.escape(query) + right, re.IGNORECASE)
+
+
 def retrieve(store, args, page=None, section=None):
     if not isinstance(args, dict) or args.keys() - ({"offset"} if section else set()) - {
         "query",
@@ -153,8 +172,16 @@ def retrieve(store, args, page=None, section=None):
         "max_sections",
         "max_chars",
         "max_tokens",
+        "mode",
+        "max_per_page",
     }:
         raise ValueError("Invalid fields")
+    if (page or section) and {"mode", "max_per_page"} & args.keys():
+        raise ValueError("Search options require a search")
+    mode = args.get("mode", "lexical")
+    per_page = args.get("max_per_page", 3)
+    if mode not in ("lexical", "exact") or type(per_page) is not int or not 1 <= per_page <= 50:
+        raise ValueError("Invalid search options")
     root = args.get("root", store.root)
     limit = args.get("max_sections", 8)
     budget = args.get("max_chars", 12000)
@@ -197,9 +224,20 @@ def retrieve(store, args, page=None, section=None):
                 raise KeyError()
         else:
             query = args.get("query")
-            if not isinstance(query, str) or len(query) > 1000 or not (words := terms(query)):
+            if not isinstance(query, str) or len(query) > 1000 or not query.strip():
                 raise ValueError("Missing search terms")
-            expression = " OR ".join('"' + w + '"' for w in words)
+            query = query.strip()
+            if mode == "exact":
+                if not any(c.isalnum() for c in query):
+                    raise ValueError("Missing search terms")
+                expression = '"' + query.replace('"', '""') + '"'
+                pattern = exact_pattern(query)
+            else:
+                words = terms(query)
+                if not words:
+                    raise ValueError("Missing search terms")
+                expression = " OR ".join('"' + w + '"' for w in words)
+                pattern = re.compile("|".join(map(re.escape, words)), re.I)
             adjacent = defaultdict(set)
             for edge in graph["edges"]:
                 a, b = edge["source"], edge["target"]
@@ -208,12 +246,31 @@ def retrieve(store, args, page=None, section=None):
                     adjacent[b].add(a)
             rows = db.execute(
                 f"SELECT {columns},-bm25(section_fts,3,6,1) FROM section_meta m "
-                + "JOIN section_fts ON section_fts.rowid=m.id WHERE section_fts MATCH ? ORDER BY 7 DESC,m.sid",
-                (expression,),
+                + "JOIN section_fts ON section_fts.rowid=m.id WHERE section_fts MATCH ? "
+                + "AND length(trim(section_fts.body,?))>0 ORDER BY 7 DESC,m.sid",
+                (
+                    expression,
+                    " \t\n\r\v\f\x1c\x1d\x1e\x1f\x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000",
+                ),
             )
             matches = [r for r in rows if r[0] in scope]
+            if mode == "exact":
+                # FTS phrases tokenize punctuation; verify the original characters.
+                def literal_match(row):
+                    pid, _, trail, _, _, key, _ = row
+                    if any(
+                        pattern.search(value) for value in [nodes[pid]["title"], *json.loads(trail)]
+                    ):
+                        return True
+                    body = db.execute(
+                        "SELECT body FROM section_fts WHERE rowid=?", (key,)
+                    ).fetchone()[0]
+                    return pattern.search(body) is not None
+
+                matches = [r for r in matches if literal_match(r)]
             seeds = {r[0] for r in matches[:3]}
             matches.sort(key=lambda r: -r[-1] * (1.1 if adjacent[r[0]] & seeds else 1))
+            matches = diversify(matches, per_page)
         results = []
         for pid, sid, trail, sha, pos, key, score in matches:
             if not page and (len(results) >= limit or budget <= 0):
@@ -244,9 +301,10 @@ def retrieve(store, args, page=None, section=None):
                 )
                 offset = start
                 if not section and len(body) > size:
-                    hit = re.search("|".join(map(re.escape, words)), body, re.I)
+                    hit = pattern.search(body)
                     if hit:
-                        offset = min(len(body) - size, max(0, hit.start() - size // 3))
+                        before = min(size // 3, max(0, size - len(hit.group())))
+                        offset = min(len(body) - size, max(0, hit.start() - before))
                 item.update(
                     content=body[offset : offset + size],
                     offset=offset,
@@ -256,4 +314,9 @@ def retrieve(store, args, page=None, section=None):
                 )
                 budget -= len(item["content"])
             results.append(item)
-        return dict(revision=row[1], synced=row[2], root=root, sections=results, total=len(matches))
+        response = dict(
+            revision=row[1], synced=row[2], root=root, sections=results, total=len(matches)
+        )
+        if not page and not section:
+            response.update(mode=mode, max_per_page=per_page)
+        return response

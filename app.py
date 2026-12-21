@@ -160,11 +160,11 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError()
                 args = json.loads(self.rfile.read(int(lengths[0])))
             else:
-                args = dict(parse_qs(u.query, keep_blank_values=True, max_num_fields=8))
+                args = dict(parse_qs(u.query, keep_blank_values=True, max_num_fields=10))
                 if any(len(v) != 1 for v in args.values()):
                     raise ValueError()
                 args = {k: v[0] for k, v in args.items()}
-                for k in ("max_sections", "max_chars", "max_tokens", "offset"):
+                for k in ("max_sections", "max_chars", "max_tokens", "offset", "max_per_page"):
                     if k in args:
                         args[k] = int(args[k])
                 if u.path == "/api/search":

@@ -50,7 +50,26 @@ missing initial snapshot 503. A valid search without matches returns 200.
 
 Search accepts query (1–1000 characters), max_sections (default 8, max 50),
 max_chars (default 12000, max 64000) and max_tokens (optional, max 16000).
-The latter estimates three characters per token. Both limits apply only
+Optional mode selects lexical (default) or exact. Exact mode uses an FTS
+phrase for candidate selection, then requires a case-insensitive literal
+occurrence with word/identifier boundaries in the page title, heading trail
+or body. Punctuation is preserved: Allow-Minkata-Ollama does not match
+Allow Minkata Ollama or Allow-Minkata-Ollama-backup. Accent differences
+do not match in exact mode. If there is no literal match, sections is empty
+and total is zero. Example:
+
+    curl -fsS 'http://graph:8080/api/search?q=Allow-Minkata-Ollama&mode=exact' \
+      -H "X-Graph-Key: $GRAPH_CONTEXT_KEY"
+
+Or send {"query":"Allow-Minkata-Ollama","mode":"exact"} to POST /api/context.
+Search accepts max_per_page (1–50, default 3), a soft preference: take up to
+that many matches per page in the first pass, then fill any remaining slots
+with deferred matches in relevance order, within the content budget.
+Use max_per_page=50 to restore pure ranked ordering. Search responses report
+mode and max_per_page. Whitespace-only bodies are excluded from searches,
+but remain in the page outline and are accessible by section ID.
+
+max_tokens estimates three characters per token. Both content limits apply only
 to the combined content strings. Reserve model space for metadata and prompts.
 
 Results include revision (graph snapshot), synced (Unix seconds), root,
@@ -67,7 +86,8 @@ editing. Duplicate headings need an unambiguous edit anchor.
 Search uses up to 32 distinct literal terms joined by OR, accent folding,
 Portuguese stop words, IPv4 phrases and BM25 weights 3/6/1 for page title,
 heading path and body. Explicit links to the top three matches boost other
-matching pages by 10%. Use descriptive search terms for new changes.
+matching pages by 10%. BM25 reports the raw relevance score, so the link
+boost and page diversification can change result order. Use descriptive search terms for new changes.
 This is lexical retrieval. An empty result cannot prove a change is absent.
 
 ATX headings (# through ######) start sections outside fenced code.
@@ -81,3 +101,5 @@ Full sync rereads all scoped pages. Incomplete responses, including pages
 truncated at the two-million-character request limit, abort that sync.
 After initial setup a failed sync retains the previous successful snapshot.
 See SECURITY.md for stale permissions and data retention.
+Search refinements in the final 0.10.0 release operate on the existing index;
+no database migration or forced reindex is needed.
