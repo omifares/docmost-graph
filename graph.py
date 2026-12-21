@@ -1,5 +1,6 @@
 """Read-only graph built from the upstream MCP server; no Docmost HTTP calls."""
 
+import retrieval
 import json
 import math
 import os
@@ -54,7 +55,7 @@ class MCP:
                 {
                     "protocolVersion": "2024-11-05",
                     "capabilities": {},
-                    "clientInfo": {"name": "docmost-graph", "version": "0.9.1"},
+                    "clientInfo": {"name": "docmost-graph", "version": "0.10.0"},
                 },
             )
             self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
@@ -195,7 +196,7 @@ def correlations(nodes, bodies, edges, threshold=0.23, top=3):
     return list(proposals.values())
 
 
-def build_indexed(client, base_url, with_text=False, max_pages=500, previous=None):
+def build_indexed(client, base_url, with_text=False, max_pages=500, previous=None, root=""):
     previous = previous or {}
     index = {}
     fetched = 0
@@ -245,6 +246,11 @@ def build_indexed(client, base_url, with_text=False, max_pages=500, previous=Non
                 edges.append({"source": parent, "target": i, "type": "hierarchy"})
             if p.get("hasChildren") is not False:
                 pending.append((space, i))
+    scoped = (
+        retrieval.paths({"nodes": list(nodes.values()), "edges": edges}, root)
+        if root in nodes
+        else {}
+    )
     for i, n in nodes.items():
         old = previous.get(i)
         stamp = n["updatedAt"]
@@ -268,6 +274,25 @@ def build_indexed(client, base_url, with_text=False, max_pages=500, previous=Non
                 page = client.call("get_page", {"page_id": i, "format": "json"})
                 record["body"] = doc_text(page.get("content"))[:100000]
             fetched += 1
+        if i in scoped:
+            if record.get("indexed_title") != n["title"]:
+                page = client.call(
+                    "get_page", {"page_id": i, "format": "markdown", "max_chars": 2000000}
+                )
+                if (
+                    page.get("id") != i
+                    or "content" not in page
+                    or page.get("truncated")
+                    or page.get("next_offset") is not None
+                    or (stamp and page.get("updatedAt") != stamp)
+                ):
+                    raise MCPError("Incomplete or stale Markdown")
+                content = page.get("content")
+                if content is not None and not isinstance(content, str):
+                    raise MCPError("Invalid Markdown")
+                record = {**record, "_markdown": content or "", "indexed_title": n["title"]}
+        elif "indexed_title" in record:
+            record = {k: v for k, v in record.items() if k != "indexed_title"}
         index[i] = record
         for target in record["targets"]:
             if target in nodes and target != i:

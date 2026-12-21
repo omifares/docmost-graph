@@ -1,3 +1,4 @@
+import retrieval
 import os
 import json
 import base64
@@ -12,6 +13,13 @@ from cache import Store, SyncManager, read_settings, neighborhood
 
 BASE = Path(__file__).parent / "web"
 SETTINGS = read_settings()
+CONTEXT_KEY = os.getenv("GRAPH_CONTEXT_KEY", "")
+if SETTINGS["root"] and (
+    len(CONTEXT_KEY) < 32 or not CONTEXT_KEY.isascii() or not CONTEXT_KEY.isprintable()
+):
+    raise SystemExit(
+        "GRAPH_CONTEXT_ROOT requires GRAPH_CONTEXT_KEY (32+ printable ASCII characters)"
+    )
 DEMO = SETTINGS["demo"]
 SECRET = os.getenv("GRAPH_PASSWORD", "")
 USER = os.getenv("GRAPH_USER", "graph")
@@ -132,11 +140,59 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         return False
 
+    def context(self, u, post=False):
+        if not STORE.root:
+            return self.json(404, {"error": "Context disabled"})
+        keys = self.headers.get_all("X-Graph-Key", [])
+        if len(keys) != 1 or not hmac.compare_digest(keys[0].encode(), CONTEXT_KEY.encode()):
+            return self.json(403, {"error": "Invalid Graph key"})
+        try:
+            page = section = None
+            if post:
+                if self.headers.get_content_type() != "application/json":
+                    return self.json(415, {"error": "Use JSON"})
+                lengths = self.headers.get_all("Content-Length", [])
+                if (
+                    len(lengths) != 1
+                    or "Transfer-Encoding" in self.headers
+                    or not 0 < int(lengths[0]) <= 8192
+                ):
+                    raise ValueError()
+                args = json.loads(self.rfile.read(int(lengths[0])))
+            else:
+                args = dict(parse_qs(u.query, keep_blank_values=True, max_num_fields=10))
+                if any(len(v) != 1 for v in args.values()):
+                    raise ValueError()
+                args = {k: v[0] for k, v in args.items()}
+                for k in ("max_sections", "max_chars", "max_tokens", "offset", "max_per_page"):
+                    if k in args:
+                        args[k] = int(args[k])
+                if u.path == "/api/search":
+                    if "q" in args:
+                        args["query"] = args.pop("q")
+                elif match := re.fullmatch(r"/api/pages/([^/]+)/sections", u.path):
+                    page = match[1]
+                elif match := re.fullmatch(r"/api/sections/([^/]+)", u.path):
+                    section = match[1]
+                    args.setdefault("max_chars", 64000)
+
+                else:
+                    raise KeyError()
+            return self.json(200, retrieval.retrieve(STORE, args, page, section))
+        except KeyError:
+            return self.json(404, {"error": "Outside index or unknown identifier"})
+        except (TypeError, ValueError, RecursionError):
+            return self.json(400, {"error": "Invalid query or limits"})
+        except (RuntimeError, sqlite3.Error):
+            return self.json(503, {"error": "Index unavailable"})
+
     def do_GET(self):
         if not self.authorized():
             return
         u = urlsplit(self.path)
         path = u.path
+        if path == "/api/search" or path.startswith(("/api/pages/", "/api/sections/")):
+            return self.context(u)
         if path == "/api/status":
             return self.json(200, SYNC.status())
         if path == "/api/preferences":
@@ -193,6 +249,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return
         u = urlsplit(self.path)
+        if u.path == "/api/context":
+            return self.context(u, True)
         if u.path == "/api/preferences":
             return self.post_preferences()
         if u.path != "/api/sync":
