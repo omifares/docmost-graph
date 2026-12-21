@@ -15,3 +15,14 @@ volume contains document metadata and optionally extracted text. Protect it and 
 backups. MCP is stdio only; do not expose the Docker socket or share unrestricted
 container exec access. Report vulnerabilities privately to the repository owner
 rather than posting secrets or exploit details in public issues.
+
+## Context index
+
+Enabling GRAPH_CONTEXT_ROOT stores Markdown under that root, including code
+and sensitive material, in SQLite. A holder of GRAPH_CONTEXT_KEY with HTTP
+access can read all indexed sections. It is a shared service credential.
+Keep the key out of browser clients and proxy logs. Restrict network access
+and strip X-Graph-Key on public proxies. Prefer POST to avoid logging queries.
+The last successful snapshot remains readable during a failed sync. Disable
+access immediately when revoking permissions. Deletion is logical and does
+not securely erase SQLite free pages or backups.

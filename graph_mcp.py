@@ -37,7 +37,7 @@ def dispatch(method: str, params: dict) -> dict:
         return {
             "protocolVersion": "2024-11-05",
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "docmost-graph", "version": "0.9.1"},
+            "serverInfo": {"name": "docmost-graph", "version": "0.10.0"},
         }
     if method == "ping":
         return {}

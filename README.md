@@ -4,9 +4,11 @@ A self-hosted, interactive knowledge graph for [Docmost](https://github.com/docm
 
 Docmost Graph lets you explore how your documentation is connected, discover related pages and give AI agents a way to navigate those relationships through MCP. It runs alongside your existing Docmost instance without modifying its database or documents.
 
-Current version: **0.9.1**. See [CHANGELOG.md](CHANGELOG.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+Current version: **0.10.0**. See [CHANGELOG.md](CHANGELOG.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Features
+
+- **[Section search and context API](CONTEXT.md)** — optional SQLite FTS5 index scoped to a page subtree, with a separate API key.
 
 - **Interactive graph** — explore document links and hierarchy with a force-directed layout.
 - **Local graph** — focus on a single page and its neighborhood.

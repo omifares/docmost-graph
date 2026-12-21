@@ -1,5 +1,6 @@
 """Atomic, single-workspace graph snapshot with a private incremental index."""
 
+import retrieval
 import hashlib
 import json
 import os
@@ -20,6 +21,7 @@ def canonical(value) -> str:
 
 def read_settings():
     return dict(
+        root=os.getenv("GRAPH_CONTEXT_ROOT", "").strip(),
         demo=os.getenv("GRAPH_DEMO") == "1",
         url=os.getenv("DOCMOST_URL", "").rstrip("/"),
         public_url=os.getenv("DOCMOST_PUBLIC_URL", "").rstrip("/"),
@@ -41,6 +43,8 @@ def scope_key(settings: dict) -> str:
         settings["with_text"],
         settings["max_pages"],
     ]
+    if settings.get("root"):
+        scope.extend(["sections-v1", settings["root"]])
     public = settings.get("public_url") or settings["url"]
     if public != settings["url"]:
         scope.append(public)
@@ -133,6 +137,7 @@ def validate_preferences(changes):
 class Store:
     def __init__(self, settings, readonly=False):
         self.readonly = readonly
+        self.root = settings.get("root", "")
         self.scope = scope_key(settings)
         directory = settings["data_dir"]
         self.path = directory / "graph.sqlite3"
@@ -149,6 +154,7 @@ class Store:
             )
             # Only keep one authorized index. Changing scope invalidates it.
             db.execute("DELETE FROM snapshot WHERE scope<>?", (self.scope,))
+            retrieval.initialize(db, bool(self.root))
             db.execute(
                 "CREATE TABLE IF NOT EXISTS graph_preferences(\n                profile TEXT PRIMARY KEY CHECK(profile IN ('full','embed')),\n                preferences TEXT NOT NULL)"
             )
@@ -246,6 +252,13 @@ class Store:
         now = time.time()
         last_full = now if full or not previous else previous["full_synced"]
         with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if self.root:
+                counts = {**counts, "sections": retrieval.update(db, graph, index, self.root)}
+                index = {
+                    i: {k: v for k, v in rec.items() if k != "_markdown"}
+                    for i, rec in index.items()
+                }
             db.execute(
                 "INSERT OR REPLACE INTO snapshot VALUES(1,?,?,?,?,?,?,?)",
                 (self.scope, body, canonical(index), revision, now, last_full, canonical(counts)),
@@ -266,7 +279,19 @@ class SyncManager:
 
     def collect(self, previous):
         if self.settings["demo"]:
-            return (demo(), {}, {"fetched": len(demo()["nodes"]), "reused": 0})
+            graph = demo()
+            index = (
+                {
+                    n["id"]: {
+                        "_markdown": "## " + n["title"] + "\nDemo",
+                        "indexed_title": n["title"],
+                    }
+                    for n in graph["nodes"]
+                }
+                if self.store.root
+                else {}
+            )
+            return (graph, index, {"fetched": len(graph["nodes"]), "reused": 0})
         with MCP() as client:
             return build_indexed(
                 client,
@@ -274,6 +299,7 @@ class SyncManager:
                 self.settings["with_text"],
                 self.settings["max_pages"],
                 previous,
+                self.store.root,
             )
 
     def trigger(self, full: bool = False) -> bool:
@@ -311,6 +337,7 @@ class SyncManager:
             running, error, started = (self.running, self.error, self.started)
         old = self.store.metadata()
         return {
+            "context_enabled": bool(self.store.root),
             "ready": old is not None,
             "syncing": running,
             "error": error,

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0
+
+- Add opt-in section indexing for a configured page subtree with SQLite FTS5.
+- Add key-protected context, search, section outline and section content routes.
+- Commit Markdown index changes with the graph snapshot. Keep display preferences.
+- Add regression tests for scopes, duplicate headings, long sections and HTTP access.
+
 ## 0.9.1
 
 - Refactor graph model, preferences, HTTP client and physics into focused frontend modules.

@@ -8,7 +8,7 @@ services:
   graph:
     build:
       context: ./docmost-graph
-    image: docmost-graph:0.9.1
+    image: docmost-graph:0.10.0
     depends_on:
       - docmost
     environment:
@@ -25,6 +25,8 @@ services:
       GRAPH_SYNC_INTERVAL: ${GRAPH_SYNC_INTERVAL:-60}
       GRAPH_FULL_SYNC_INTERVAL: ${GRAPH_FULL_SYNC_INTERVAL:-3600}
       GRAPH_CORRELATE_CONTENT: ${GRAPH_CORRELATE_CONTENT:-0}
+      GRAPH_CONTEXT_ROOT: ${GRAPH_CONTEXT_ROOT:-}
+      GRAPH_CONTEXT_KEY: ${GRAPH_CONTEXT_KEY:-}
       GRAPH_MAX_PAGES: ${GRAPH_MAX_PAGES:-500}
       GRAPH_DATA_DIR: /app/data
     expose:
